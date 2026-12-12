@@ -195,3 +195,5 @@ Tests use `monkeypatch` to mock Gemini API calls — no real API key is needed t
 ---
 
 *For setup details see [DEVELOPMENT.md](./DEVELOPMENT.md) · For contribution workflow see [CONTRIBUTING.md](./CONTRIBUTING.md) · For security see [SECURITY.md](./SECURITY.md)*
+
+*Ask More Questions For Discussion.
