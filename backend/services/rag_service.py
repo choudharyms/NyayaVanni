@@ -1,7 +1,7 @@
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import faiss
 import google.generativeai as genai
@@ -148,12 +148,12 @@ init_index()
 
 # Cache expiry in seconds (default 24 hours)
 RAG_CACHE_TTL = int(os.getenv("RAG_CACHE_TTL", str(24 * 3600)))
-_last_refresh = datetime.now(timezone.utc)
+_last_refresh = datetime.now(UTC)
 
 
 def _is_cache_stale() -> bool:
     global _last_refresh
-    elapsed = (datetime.now(timezone.utc) - _last_refresh).total_seconds()
+    elapsed = (datetime.now(UTC) - _last_refresh).total_seconds()
     return elapsed > RAG_CACHE_TTL
 
 
@@ -165,7 +165,7 @@ def refresh_index_if_stale():
         build_index()
         if index is not None:
             faiss.write_index(index, INDEX_PATH)
-        _last_refresh = datetime.now(timezone.utc)
+        _last_refresh = datetime.now(UTC)
         logger.info("RAG index refresh complete.")
 
 

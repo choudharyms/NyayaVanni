@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .database import connect_db
 from .encryption_service import get_encryption_service
@@ -119,7 +119,7 @@ def _ensure_analysis_cache_table(cursor):
     ]:
         return
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S%f")
     backup_table = f"document_analysis_cache_legacy_{timestamp}"
     cursor.execute(f"ALTER TABLE document_analysis_cache RENAME TO {backup_table}")
     _create_analysis_cache_table(cursor)
@@ -185,7 +185,7 @@ def create_session_id() -> str:
     # Use a cryptographically strong random token (256 bits of entropy) instead
     # of a UUID, so session tokens are not guessable or predictable.
     session_id = secrets.token_urlsafe(32)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expires_at = now + SESSION_TTL
     conn = None
     with _session_lock:
@@ -222,10 +222,10 @@ def validate_session(session_id: str) -> bool:
             if not row:
                 return False
             expires_at = datetime.fromisoformat(row[0])
-            if expires_at < datetime.now(timezone.utc):
+            if expires_at < datetime.now(UTC):
                 logger.warning(f"Expired session attempted: {session_id}")
                 return False
-            now = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(UTC).isoformat()
             cursor.execute(
                 "UPDATE sessions SET last_used_at = ? WHERE session_id = ?",
                 (now, session_id),
@@ -241,7 +241,7 @@ def validate_session(session_id: str) -> bool:
 
 
 def cleanup_expired_sessions_once() -> int:
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     conn = None
     try:
         conn = _connect_db()
@@ -293,7 +293,7 @@ def upload_to_local(file_bytes: bytes, filename: str) -> tuple[str, str]:
 
 def save_document_record(session_id: str, doc_id: str, filename: str, local_path: str):
     """Save document metadata to SQLite"""
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp = datetime.now(UTC).isoformat()
     conn = None
     try:
         conn = _connect_db()
@@ -446,7 +446,7 @@ def delete_document_history(session_id: str) -> int:
 def cleanup_expired_documents_once() -> int:
     """Delete expired documents in a synchronous pass owned by one worker thread."""
     logger.info("Running expired documents cleanup task...")
-    threshold = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    threshold = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
     conn = None
     try:
         conn = _connect_db()
@@ -504,7 +504,7 @@ def save_cached_analysis(
     analysis_result: dict,
 ) -> bool:
     """Persist analysis only when the session owns the document."""
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp = datetime.now(UTC).isoformat()
     conn = None
     try:
         if not session_id or not session_id.strip():

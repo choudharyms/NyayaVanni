@@ -8,7 +8,7 @@ procedural requirements.
 
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ def record_status_change(
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
 
         cursor.execute(
             f"""
@@ -199,7 +199,7 @@ def get_time_in_status(
     try:
         from datetime import datetime
         enter_dt = datetime.fromisoformat(entered_at)
-        exit_dt = datetime.fromisoformat(exited_at) if exited_at else datetime.now(timezone.utc)
+        exit_dt = datetime.fromisoformat(exited_at) if exited_at else datetime.now(UTC)
         duration = (exit_dt - enter_dt).days
 
         return {
