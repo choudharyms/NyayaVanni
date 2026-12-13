@@ -39,6 +39,8 @@ def test_chat_general_timeout(test_client, monkeypatch):
     Test that when Gemini API call raises DeadlineExceeded during general chat,
     the endpoint returns a friendly timeout message.
     """
+    monkeypatch.setenv("GEMINI_API_KEY", "mock_key")
+
     # Mock generate_chat_response to raise DeadlineExceeded
     def mock_generate(*args, **kwargs):
         raise DeadlineExceeded("Mock timeout error")
