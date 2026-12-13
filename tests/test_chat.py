@@ -1,6 +1,3 @@
-import pytest
-
-
 def test_general_chat_returns_200(test_client, monkeypatch):
     """
     POST /api/chat/general returns 200 with the mocked response body.

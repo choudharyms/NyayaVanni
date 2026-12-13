@@ -1,7 +1,3 @@
-import pytest
-from fastapi.testclient import TestClient
-
-
 def test_analyze_text_success(test_client, monkeypatch):
     """
     POST /api/analyze-text with session ID header/cookie returns 200 with the mocked analysis.
@@ -103,3 +99,46 @@ def test_analyze_text_empty_input(test_client):
         },
     )
     assert response.status_code == 422
+
+
+def test_analyze_text_uses_real_confidence_service(test_client, monkeypatch):
+    """POST /api/analyze-text works with the real ConfidenceService.generate signature."""
+    session_response = test_client.get("/api/session")
+    assert session_response.status_code == 200
+    session_id = session_response.json().get("sessionId")
+
+    monkeypatch.setattr(
+        "backend.api.routes.retrieve_relevant_laws",
+        lambda *args, **kwargs: ["Section 10"],
+    )
+    monkeypatch.setattr(
+        "backend.api.routes.analyze_document_with_gemini",
+        lambda *args, **kwargs: {
+            "document_type": "Contract",
+            "summary": "Standard contract terms.",
+            "risk_level": "Low",
+        },
+    )
+    monkeypatch.setattr(
+        "google.generativeai.embed_content",
+        lambda *args, **kwargs: {"embedding": [0.5, 0.5]},
+    )
+    monkeypatch.setattr(
+        "backend.api.routes.classify_document",
+        lambda *args, **kwargs: {"predicted_type": "Service Agreement"},
+    )
+    monkeypatch.setattr(
+        "backend.api.routes.graph_builder.generate_graph",
+        lambda *args, **kwargs: {"nodes": [], "edges": []},
+    )
+
+    response = test_client.post(
+        "/api/analyze-text",
+        headers={"X-Session-Id": session_id},
+        json={
+            "text": "This agreement sets forth valid binding terms for both parties to follow carefully.",
+            "language": "en",
+        },
+    )
+    assert response.status_code == 200
+    assert "score" in response.json()["confidence"]

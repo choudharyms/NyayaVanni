@@ -1,5 +1,3 @@
-import pytest
-
 from backend.api.routes import AVERAGE_READING_WPM, _estimate_reading_time
 
 

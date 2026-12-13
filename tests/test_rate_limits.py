@@ -1,30 +1,33 @@
-import os
-import sys
+import pytest
 
-os.environ["GEMINI_API_KEY"] = "dummy_key"
+from backend.middleware.rate_limit import limiter
 
-sys.path.append(os.path.abspath("backend"))
 
-from fastapi.testclient import TestClient
-from main import app
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """Reset in-memory rate limit counters before and after each test."""
+    limiter.reset()
+    yield
+    limiter.reset()
 
-client = TestClient(app)
 
-def test_root_route():
-    response = client.get("/")
+def test_root_route(test_client):
+    response = test_client.get("/")
     assert response.status_code == 200
 
-def test_session_rate_limit():
+
+def test_session_rate_limit(test_client):
     last_response = None
 
     for _ in range(15):
-        last_response = client.get("/api/session")
+        last_response = test_client.get("/api/session")
 
     assert last_response.status_code == 429
 
-def test_search_rate_limit():
+
+def test_search_rate_limit(test_client):
     last_response = None
     for _ in range(35):
-        last_response = client.get("/api/search?q=test")
+        last_response = test_client.get("/api/search?q=test")
 
     assert last_response.status_code == 429

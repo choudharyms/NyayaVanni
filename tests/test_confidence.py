@@ -1,5 +1,3 @@
-import pytest
-
 from backend.services.confidence_service import ConfidenceService
 
 
