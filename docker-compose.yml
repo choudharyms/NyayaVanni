@@ -6,9 +6,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app
-      - /app/venv
-      - /app/__pycache__
+      - ./backend:/app/backend
+      - /app/backend/venv
+      - /app/backend/__pycache__
     env_file:
       - ./backend/.env
     environment:
