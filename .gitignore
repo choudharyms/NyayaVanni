@@ -9,11 +9,12 @@ venv/
 .venv/
 .virtualenv/
 
-# Python cache
+# Python cache & tool caches
 __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+.ruff_cache/
 
 # IDE
 .vscode/
@@ -35,8 +36,10 @@ backend/uploads/
 backend/data/
 !backend/data/corpus_embeddings.npy
 !backend/data/faiss_index.bin
+!backend/data/legal_corpus.json
 
 # Build outputs
 dist/
+frontend/dist/
 build/
 models.txt
