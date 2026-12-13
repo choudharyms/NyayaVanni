@@ -119,11 +119,11 @@ class LegalKnowledgeGraphBuilder:
         for key in entities:
             entities[key] = list(
                 {
-                    
+
                         item.strip()
                         for item in entities[key]
                         if item and isinstance(item, str)
-                    
+
                 }
             )
 
@@ -145,7 +145,7 @@ class LegalKnowledgeGraphBuilder:
             'source_label', 'target_label', and 'relationship' keys.
         """
 
-        relationships = []  
+        relationships = []
 
         # Clause -> Obligation
         for clause in entities["clauses"]:

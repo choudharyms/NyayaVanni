@@ -41,7 +41,7 @@ def hash_password(password: str) -> str:
         return hashed.decode("utf-8")
     except Exception as e:
         logger.error(f"Password hashing failed: {e}")
-        raise RuntimeError("Failed to hash password")
+        raise RuntimeError("Failed to hash password") from e
 
 
 def verify_password(password: str, hashed_password: str) -> bool:

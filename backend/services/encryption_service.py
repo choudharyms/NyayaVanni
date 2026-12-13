@@ -5,7 +5,7 @@ import os
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +28,12 @@ class EncryptionService:
 
     def _derive_key(self, password: str, salt: bytes) -> bytes:
         """Derive a 256-bit key from password using PBKDF2."""
-        kdf = PBKDF2(
+        kdf = PBKDF2HMAC(
             algorithm=hashes.SHA256(),
             length=32,
             salt=salt,
             iterations=ITERATIONS,
-            backend=default_backend()
+            backend=default_backend(),
         )
         return kdf.derive(password.encode())
 
@@ -79,7 +79,7 @@ class EncryptionService:
             return plaintext
         except Exception as e:
             logger.error(f"Decryption failed: {e}")
-            raise ValueError(f"Failed to decrypt data: {e}")
+            raise ValueError(f"Failed to decrypt data: {e}") from e
 
     def encrypt_file(self, file_path: str) -> str:
         """

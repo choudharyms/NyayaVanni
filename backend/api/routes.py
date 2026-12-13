@@ -3,6 +3,7 @@ import io
 import json
 import logging
 import os
+import textwrap
 import uuid
 
 import google.generativeai as genai
@@ -15,6 +16,12 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import StreamingResponse
+from google.api_core.exceptions import (
+    DeadlineExceeded,
+    GoogleAPIError,
+    InvalidArgument,
+    ResourceExhausted,
+)
 from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
@@ -27,7 +34,12 @@ from ..config.rate_limits import (
     UPLOAD_RATE_LIMIT,
 )
 from ..middleware.rate_limit import limiter
-from ..models.schemas import ChatRequest, ChatResponse, ContactRequest
+from ..models.schemas import (
+    ChatRequest,
+    ChatResponse,
+    ContactRequest,
+    DocumentGenerationRequest,
+)
 from ..services.confidence_service import ConfidenceService
 from ..services.document_classifier import classify_document
 from ..services.file_validation import detect_actual_mime, validate_file_magic_bytes
@@ -63,7 +75,7 @@ api_router = APIRouter()
 graph_builder = LegalKnowledgeGraphBuilder()
 
 # ---------------------------------------------------------------------------
-# Rate limits â€” override via env vars:
+# Rate limits — override via env vars:
 #   RATE_LIMIT_ANALYZE  (default: 10/minute)  heavy Gemini + OCR call
 #   RATE_LIMIT_CHAT     (default: 30/minute)  streaming chat call
 # ---------------------------------------------------------------------------
@@ -120,6 +132,9 @@ async def read_validated_upload(file: UploadFile) -> tuple[bytes, str]:
     safe_filename = "".join(
         ch for ch in safe_filename if ch.isalnum() or ch in ("._-")
     )
+    if not safe_filename:
+        safe_filename = "upload"
+
     ext = safe_filename.split(".")[-1].lower() if "." in safe_filename else ""
 
     if ext not in ALLOWED_EXTENSIONS:
@@ -151,12 +166,48 @@ async def read_validated_upload(file: UploadFile) -> tuple[bytes, str]:
     return raw_bytes, safe_filename
 
 
-class DocumentGenerationRequest(BaseModel):
-    effective_date: str = Field(..., max_length=100)
-    party_one_name: str = Field(..., max_length=500)
-    party_two_name: str = Field(..., max_length=500)
-    consideration_amount: str = Field(..., max_length=500)
-    jurisdiction: str = Field(..., max_length=200)
+def _raise_analysis_http_exception(
+    exc: Exception, fallback_detail: str, *, check_corrupt_doc: bool = False
+) -> None:
+    """Map AI/document processing exceptions to standardized HTTP responses."""
+    logger.error("%s: %s", fallback_detail, exc)
+
+    if isinstance(exc, DeadlineExceeded):
+        raise HTTPException(
+            status_code=504,
+            detail="AI request timed out. Please try again later.",
+        ) from exc
+    if isinstance(exc, ResourceExhausted):
+        raise HTTPException(
+            status_code=429,
+            detail="AI Quota limit reached. Please wait a minute and try again.",
+        ) from exc
+    if isinstance(exc, InvalidArgument):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid input structure. The document may be too long for the model.",
+        ) from exc
+    if isinstance(exc, GoogleAPIError):
+        raise HTTPException(
+            status_code=502,
+            detail="Upstream AI Service error. Please try again in a few moments.",
+        ) from exc
+
+    if not os.getenv("GEMINI_API_KEY"):
+        raise HTTPException(
+            status_code=500,
+            detail="Server configuration issue: GEMINI_API_KEY environment variable is missing.",
+        ) from exc
+
+    if check_corrupt_doc and (
+        "fitz" in str(exc.__class__) or "FileDataError" in type(exc).__name__
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded document is corrupted or could not be parsed.",
+        ) from exc
+
+    raise HTTPException(status_code=500, detail=fallback_detail) from exc
 
 
 def require_session_id(request: Request) -> str:
@@ -282,48 +333,8 @@ async def upload_document(request: Request, file: UploadFile = File(...), respon
     """
     try:
         session_id = require_session_id(request)
-
-        filename = file.filename
-        if not filename:
-            raise HTTPException(
-                status_code=400, detail="Uploaded file must have a valid filename."
-            )
-
-        # Only allow safe filenames to be stored; do not trust user-controlled paths/characters.
-        safe_filename = os.path.basename(filename)
-        safe_filename = "".join(
-            ch for ch in safe_filename if ch.isalnum() or ch in ("._-")
-        )
-        if not safe_filename:
-            safe_filename = "upload"
-
+        raw_bytes, safe_filename = await read_validated_upload(file)
         ext = safe_filename.split(".")[-1].lower() if "." in safe_filename else ""
-
-        if ext not in ALLOWED_EXTENSIONS:
-            raise HTTPException(
-                status_code=400,
-                detail="Unsupported file format. Only PDF, PNG, JPG, JPEG, and DOCX are allowed.",
-            )
-
-        raw_bytes = await file.read()
-        if len(raw_bytes) > MAX_FILE_SIZE:
-            raise HTTPException(
-                status_code=413,
-                detail="File size exceeds the maximum allowed limit of 10MB.",
-            )
-
-        if not validate_file_magic_bytes(raw_bytes, ext):
-            actual_mime = detect_actual_mime(raw_bytes)
-            logger.warning(
-                "MIME type mismatch: claimed=%s, detected=%s, ext=%s",
-                file.content_type,
-                actual_mime,
-                ext,
-            )
-            raise HTTPException(
-                status_code=400,
-                detail="File content does not match the claimed file type. Upload rejected.",
-            )
 
         doc_id = str(uuid.uuid4())
         local_path = os.path.join(UPLOAD_DIR, f"{doc_id}.{ext}")
@@ -338,9 +349,9 @@ async def upload_document(request: Request, file: UploadFile = File(...), respon
             raise HTTPException(
                 status_code=500,
                 detail="An internal error occurred while saving the file.",
-            )
+            ) from e
 
-        save_document_record(session_id, doc_id, filename, local_path)
+        save_document_record(session_id, doc_id, file.filename, local_path)
         return {"documentId": doc_id, "message": "Uploaded successfully"}
 
     except HTTPException:
@@ -349,7 +360,7 @@ async def upload_document(request: Request, file: UploadFile = File(...), respon
         logger.error("Unexpected upload error: %s", e, exc_info=True)
         raise HTTPException(
             status_code=500, detail="An internal error occurred during upload."
-        )
+        ) from e
 
 
 @api_router.post("/analyze/{document_id}")
@@ -428,10 +439,10 @@ def _analyze_document_sync(
             try:
                 with open(record["local_path"], "rb") as f:
                     contents = f.read()
-            except OSError:
+            except OSError as err:
                 raise HTTPException(
                     status_code=500, detail="Failed to read document from storage"
-                )
+                ) from err
             filename = record["filename"]
             ext_from_record = (
                 str(filename).lower().split(".")[-1] if "." in str(filename) else ""
@@ -509,55 +520,15 @@ def _analyze_document_sync(
         raise HTTPException(
             status_code=400,
             detail="Invalid input or configuration in analysis request.",
-        )
-    except FileNotFoundError:
+        ) from val_err
+    except FileNotFoundError as err:
         raise HTTPException(
             status_code=404, detail="Requested document file not found on storage."
-        )
+        ) from err
     except Exception as e:
-        from google.api_core.exceptions import (
-            DeadlineExceeded,
-            GoogleAPIError,
-            InvalidArgument,
-            ResourceExhausted,
+        _raise_analysis_http_exception(
+            e, "Document analysis failed", check_corrupt_doc=True
         )
-
-        logger.error(f"Analysis failed: {e}")
-
-        if isinstance(e, DeadlineExceeded):
-            raise HTTPException(
-                status_code=504,
-                detail="AI request timed out. Please try again later.",
-            )
-        elif isinstance(e, ResourceExhausted):
-            raise HTTPException(
-                status_code=429,
-                detail="AI Quota limit reached. Please wait a minute and try again.",
-            )
-        elif isinstance(e, InvalidArgument):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid input structure. The document may be too long for the model.",
-            )
-        elif isinstance(e, GoogleAPIError):
-            raise HTTPException(
-                status_code=502,
-                detail="Upstream AI Service error. Please try again in a few moments.",
-            )
-
-        if not os.getenv("GEMINI_API_KEY"):
-            raise HTTPException(
-                status_code=500,
-                detail="Server configuration issue: GEMINI_API_KEY environment variable is missing.",
-            )
-
-        if "fitz" in str(e.__class__) or "FileDataError" in type(e).__name__:
-            raise HTTPException(
-                status_code=400,
-                detail="The uploaded document is corrupted or could not be parsed.",
-            )
-
-        raise HTTPException(status_code=500, detail="Document analysis failed")
 
 
 class AnalyzeTextRequest(BaseModel):
@@ -633,7 +604,7 @@ def _analyze_text_sync(request: Request, text: str, language: str = "en"):
 
         doc_id = str(uuid.uuid4())
 
-        # Save a document record with mock file path so that require_document_owner passes 
+        # Save a document record with mock file path so that require_document_owner passes
         # and it is associated with the user session
         save_document_record(session_id, doc_id, "Terms of Service (Scraped)", "")
 
@@ -661,7 +632,6 @@ def _analyze_text_sync(request: Request, text: str, language: str = "en"):
             confidence = ConfidenceService.generate(
                 document_text=text,
                 summary=analysis_result.get("summary", ""),
-                relevant_laws=relevant_laws,
             )
             classification = classify_document(text)
             knowledge_graph = graph_builder.generate_graph(text)
@@ -689,45 +659,9 @@ def _analyze_text_sync(request: Request, text: str, language: str = "en"):
         raise HTTPException(
             status_code=400,
             detail="Invalid input or configuration in analysis request.",
-        )
+        ) from val_err
     except Exception as e:
-        from google.api_core.exceptions import (
-            DeadlineExceeded,
-            GoogleAPIError,
-            InvalidArgument,
-            ResourceExhausted,
-        )
-
-        logger.error(f"Text analysis failed: {e}")
-
-        if isinstance(e, DeadlineExceeded):
-            raise HTTPException(
-                status_code=504,
-                detail="AI request timed out. Please try again later.",
-            )
-        elif isinstance(e, ResourceExhausted):
-            raise HTTPException(
-                status_code=429,
-                detail="AI Quota limit reached. Please wait a minute and try again.",
-            )
-        elif isinstance(e, InvalidArgument):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid input structure. The document may be too long for the model.",
-            )
-        elif isinstance(e, GoogleAPIError):
-            raise HTTPException(
-                status_code=502,
-                detail="Upstream AI Service error. Please try again in a few moments.",
-            )
-
-        if not os.getenv("GEMINI_API_KEY"):
-            raise HTTPException(
-                status_code=500,
-                detail="Server configuration issue: GEMINI_API_KEY environment variable is missing.",
-            )
-
-        raise HTTPException(status_code=500, detail="Text analysis failed")
+        _raise_analysis_http_exception(e, "Text analysis failed")
 
 
 @api_router.get("/chat/stream")
@@ -750,8 +684,6 @@ def chat_stream_sse(
         HTTPException 400: If the user message is empty.
         HTTPException 429: If the rate limit is exceeded.
     """
-    import json as _json
-
     if not user_message or not user_message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
@@ -767,12 +699,12 @@ def chat_stream_sse(
         try:
             for chunk in stream_chat_response(analysis, [], user_message, language):
                 # SSE format: data: <payload>\n\n
-                yield f"data: {_json.dumps({'text': chunk})}\n\n"
+                yield f"data: {json.dumps({'text': chunk})}\n\n"
             # Signal stream end
             yield "data: [DONE]\n\n"
         except Exception as e:
             logger.error(f"SSE stream error: {e}")
-            yield f"data: {_json.dumps({'error': 'Stream failed'})}\n\n"
+            yield f"data: {json.dumps({'error': 'Stream failed'})}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -821,7 +753,7 @@ def chat_general(request: Request, chat_request: ChatRequest, response: Response
         raise
     except Exception as e:
         logger.error(f"General chat failed: {e}")
-        raise HTTPException(status_code=500, detail="Chat generation failed")
+        raise HTTPException(status_code=500, detail="Chat generation failed") from e
 
 
 @api_router.post("/chat/{document_id}")
@@ -865,7 +797,7 @@ def chat_with_document(request: Request, document_id: str, chat_request: ChatReq
 
     except Exception as e:
         logger.error(f"Chat failed for document {document_id}: {e}")
-        raise HTTPException(status_code=500, detail="Chat generation failed")
+        raise HTTPException(status_code=500, detail="Chat generation failed") from e
 
 
 @api_router.post("/diff-analysis")
@@ -912,7 +844,7 @@ async def diff_analysis(
         raise
     except Exception as e:
         logger.error(f"Diff analysis failed: {e}")
-        raise HTTPException(status_code=500, detail="Diff analysis failed")
+        raise HTTPException(status_code=500, detail="Diff analysis failed") from e
 
 
 def _diff_analysis_sync(
@@ -971,8 +903,6 @@ Provide a JSON response matching this exact schema:
   }}
 }}
 """
-        from google.api_core.exceptions import DeadlineExceeded
-
         model = genai.GenerativeModel("gemini-2.0-flash")
         response = model.generate_content(
             prompt, request_options={"timeout": GEMINI_TIMEOUT}
@@ -986,10 +916,12 @@ Provide a JSON response matching this exact schema:
         raise
     except DeadlineExceeded as e:
         logger.error(f"Diff analysis timed out: {e}")
-        raise HTTPException(status_code=504, detail="Diff analysis request timed out.")
+        raise HTTPException(
+            status_code=504, detail="Diff analysis request timed out."
+        ) from e
     except Exception as e:
         logger.error(f"Diff analysis failed: {e}")
-        raise HTTPException(status_code=500, detail="Diff analysis failed")
+        raise HTTPException(status_code=500, detail="Diff analysis failed") from e
 
 
 @api_router.post("/generate-document")
@@ -1038,7 +970,6 @@ def generate_document(request: Request, payload: DocumentGenerationRequest, resp
         for line in lines:
             if not line:
                 continue
-            import textwrap
 
             wrapped_lines = textwrap.wrap(line, width=75)
             for wline in wrapped_lines:
@@ -1066,7 +997,9 @@ def generate_document(request: Request, payload: DocumentGenerationRequest, resp
         raise
     except Exception as e:
         logger.error(f"Failed to generate document: {e}")
-        raise HTTPException(status_code=500, detail="Failed to generate document")
+        raise HTTPException(
+            status_code=500, detail="Failed to generate document"
+        ) from e
 
 
 @api_router.delete("/documents/{document_id}")
@@ -1154,4 +1087,6 @@ def search_documents_endpoint(
         raise
     except Exception as e:
         logger.error(f"Search failed: {e}")
-        raise HTTPException(status_code=500, detail="Search operation failed")
+        raise HTTPException(
+            status_code=500, detail="Search operation failed"
+        ) from e

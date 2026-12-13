@@ -27,8 +27,8 @@ class ContactRequest(BaseModel):
 
 
 class DocumentGenerationRequest(BaseModel):
-    party_one_name: str
-    party_two_name: str
-    effective_date: str
-    consideration_amount: str
-    jurisdiction: str
+    effective_date: str = Field(..., max_length=100)
+    party_one_name: str = Field(..., max_length=500)
+    party_two_name: str = Field(..., max_length=500)
+    consideration_amount: str = Field(..., max_length=500)
+    jurisdiction: str = Field(..., max_length=200)

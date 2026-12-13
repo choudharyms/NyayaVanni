@@ -221,7 +221,7 @@ def extract_text_from_image(image_bytes: bytes, language: str = "en") -> str:
         ):
             raise ValueError(
                 "The uploaded image is corrupted or in an unsupported format."
-            )
+            ) from e
 
         raise
 
@@ -243,8 +243,8 @@ def validate_docx_zip_bomb(file_bytes: bytes, max_uncompressed_size_mb: int = 50
                 raise ValueError(
                     "Security check failed: Document uncompressed size exceeds safe limits (Zip Bomb protection)."
                 )
-    except zipfile.BadZipFile:
-        raise ValueError("The uploaded Word document is corrupted or invalid.")
+    except zipfile.BadZipFile as exc:
+        raise ValueError("The uploaded Word document is corrupted or invalid.") from exc
 
 
 def extract_text_from_docx(file_bytes: bytes) -> str:
@@ -264,7 +264,7 @@ def extract_text_from_docx(file_bytes: bytes) -> str:
         return text
     except Exception as e:
         logger.error(f"DOCX extraction failed: {e}")
-        raise ValueError("Failed to read text from the Word document.")
+        raise ValueError("Failed to read text from the Word document.") from e
 
 
 def extract_document(

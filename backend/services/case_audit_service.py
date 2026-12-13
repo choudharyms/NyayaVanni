@@ -182,7 +182,7 @@ def get_time_in_status(
     Returns:
         Dict with 'entered_at', 'exited_at', 'duration_days' or None if status not found
     """
-    history = get_case_status_history(db_path, case_id)
+    history, _ = get_case_status_history(db_path, case_id)
 
     entered_at = None
     exited_at = None

@@ -17,12 +17,10 @@ PHONE_PATTERN = re.compile(
 EMAIL_PATTERN = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b')
 NAME_PATTERNS = [
     re.compile(
-        r'\bClient[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)',
-        re.IGNORECASE
+        r'\b((?i:Client))[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)',
     ),
     re.compile(
-        r'\bParty[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)',
-        re.IGNORECASE
+        r'\b((?i:Party))[:\s]+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)',
     ),
 ]
 
@@ -44,7 +42,7 @@ def redact_client_names(text: str, token: str = "[CLIENT_NAME]") -> str:
     the captured name with a token while keeping the prefix.
     """
     for pattern in NAME_PATTERNS:
-        text = pattern.sub(f"\\g<0>: {token}", text)
+        text = pattern.sub(rf"\1: {token}", text)
     return text
 
 

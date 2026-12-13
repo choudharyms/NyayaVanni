@@ -5,13 +5,12 @@ import re
 
 import google.generativeai as genai
 from dotenv import load_dotenv
+from google.api_core.exceptions import DeadlineExceeded
 
 from ..models.llm_schemas import DocumentAnalysis
+from .legal_processor import LegalQueryOptimizer
 
 load_dotenv()
-
-# Import the custom Legal Query Optimizer
-from .legal_processor import LegalQueryOptimizer
 
 logger = logging.getLogger(__name__)
 
@@ -22,14 +21,8 @@ if not api_key or not api_key.strip():
         "GEMINI_API_KEY environment variable is not set or empty. "
         "RAG and Gemini features will be unavailable until configured."
     )
-
-    logger.warning(
-        "GEMINI_API_KEY environment variable is not set or empty. RAG and document analysis features will fail."
-    )
 else:
     genai.configure(api_key=api_key)
-
-from google.api_core.exceptions import DeadlineExceeded
 
 # Instantiate the optimizer module globally
 query_optimizer = LegalQueryOptimizer()
@@ -223,7 +216,7 @@ Extract and structure the output strictly in JSON format matching this schema:
         if "not found" in str(e).lower() or "not supported" in str(e).lower():
             raise RuntimeError(
                 f"Gemini model '{GEMINI_MODEL_NAME}' not found. Check GEMINI_MODEL_NAME environment variable."
-            )
+            ) from e
         raise
 
 

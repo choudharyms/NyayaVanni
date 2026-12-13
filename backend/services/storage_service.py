@@ -414,7 +414,7 @@ def delete_document_history(session_id: str) -> int:
         docs = cursor.fetchall()
 
         # Delete local files
-        for doc_id, local_path in docs:
+        for _doc_id, local_path in docs:
             if local_path and os.path.exists(local_path):
                 try:
                     os.remove(local_path)

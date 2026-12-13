@@ -27,7 +27,7 @@ CORPUS_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "legal_corpu
 legal_corpus = []
 
 try:
-    with open(CORPUS_PATH, "r") as f:
+    with open(CORPUS_PATH) as f:
         legal_corpus = json.load(f)
 
     if not legal_corpus:

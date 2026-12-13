@@ -68,7 +68,7 @@ def estimate_skew(image_bytes: bytes) -> dict[str, Any]:
         cov_xy = float(np.dot(dx, dy))
 
         if cov_xx + cov_yy == 0:
-            raw_angle = 0.0
+            angle = 0.0
         else:
             # Eigenvector angle of the covariance matrix (already in -45..45).
             raw_angle = math.degrees(

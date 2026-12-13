@@ -1,35 +1,55 @@
 import asyncio
 import logging
 import os
-
-logger = logging.getLogger(__name__)
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .api.routes import api_router
 from .middleware.rate_limit import limiter, rate_limit_handler
 from .middleware.request_id import RequestIDMiddleware
 from .middleware.security import SecurityHeadersMiddleware
 from .middleware.upload_limit import LimitUploadSizeMiddleware
+from .services.search_service import init_search_service
+from .services.storage_service import DB_PATH as STORAGE_DB_PATH
 from .services.storage_service import cleanup_expired_documents
 
 load_dotenv()
 
-app = FastAPI(title="NyayaVanni API", description="Legal Document Analyzer API")
+logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Manage background lifecycle tasks across application startup and shutdown."""
+    cleanup_task = asyncio.create_task(cleanup_expired_documents())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        try:
+            await cleanup_task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(
+    title="NyayaVanni API",
+    description="Legal Document Analyzer API",
+    lifespan=lifespan,
+)
 
 # Set global limit to 11MB to safely allow the 10MB document uploads.
 app.add_middleware(LimitUploadSizeMiddleware, max_upload_size=11 * 1024 * 1024)
 
-from .services.search_service import init_search_service
-
 # Initialize search service with full-text indexing
-from .services.storage_service import DB_PATH as STORAGE_DB_PATH
-
 init_search_service(STORAGE_DB_PATH)
 
 app.state.limiter = limiter
@@ -37,9 +57,6 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestIDMiddleware)
-
-from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -89,12 +106,6 @@ async def unhandled_exception_handler(request, exc):
     )
 
 
-@app.on_event("startup")
-async def startup_event() -> None:
-    """Initialize background tasks on application startup."""
-    asyncio.create_task(cleanup_expired_documents())
-
-
 # Configure CORS for React frontend
 app.add_middleware(
     CORSMiddleware,
@@ -117,11 +128,9 @@ def read_root() -> dict:
     return {"message": "NyayaVanni Backend API is running."}
 
 
-from .api.routes import api_router
-
 app.include_router(api_router, prefix="/api")
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)

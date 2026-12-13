@@ -7,11 +7,15 @@ response times from 5-10 seconds to under 500ms.
 """
 
 import hashlib
+import json
 import logging
 import re
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
+
+from .database import connect_db
+from .privacy_filter import filter_search_result
 
 # Regex patterns for common Indian PII that should be redacted from search results
 PII_PATTERNS = [
@@ -29,8 +33,6 @@ def _redact_pii(text: str) -> str:
         text = pattern.sub(replacement, text)
     return text
 
-from .database import connect_db
-from .privacy_filter import filter_search_result
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +87,7 @@ def _create_fts_index():
         logger.error("DB_PATH not set. Call init_search_service first.")
         return
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
@@ -119,10 +122,12 @@ def _create_fts_index():
         """)
 
         conn.commit()
-        conn.close()
         logger.info("Full-text search index created successfully")
     except Exception as e:
         logger.error(f"Failed to create FTS index: {e}")
+    finally:
+        if conn:
+            conn.close()
 
 
 def index_document(document_id: str, filename: str, content: str):
@@ -138,6 +143,7 @@ def index_document(document_id: str, filename: str, content: str):
         logger.error("DB_PATH not set. Call init_search_service first.")
         return
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
@@ -157,10 +163,12 @@ def index_document(document_id: str, filename: str, content: str):
         )
 
         conn.commit()
-        conn.close()
         logger.info(f"Document {document_id} indexed successfully")
     except Exception as e:
         logger.error(f"Failed to index document {document_id}: {e}")
+    finally:
+        if conn:
+            conn.close()
 
 
 def search_documents(
@@ -222,14 +230,15 @@ def search_documents(
             cached["from_cache"] = True
             return cached
 
+    safe_query = _sanitize_fts_query(query.strip())
+    if not safe_query:
+        return {"results": [], "total_count": 0, "from_cache": False}
+
+    conn = None
     try:
         conn = _connect_db()
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-
-        safe_query = _sanitize_fts_query(query.strip())
-        if not safe_query:
-            return {"results": [], "total_count": 0, "from_cache": False}
 
         # Count total matching documents visible to the requesting session
         cursor.execute(
@@ -262,30 +271,30 @@ def search_documents(
         # Redact PII from filenames in search results
         for r in results:
             r["filename"] = _redact_pii(r.get("filename", ""))
-
-        conn.close()
-
-        filtered_results = [
-            {**r, "filename": filter_search_result(r.get("filename", ""))}
-            for r in results
-        ]
-
-        response = {
-            "results": filtered_results,
-            "total_count": total_count,
-            "page": page,
-            "page_size": page_size,
-            "from_cache": False,
-        }
-
-        # Cache the result
-        _cache_result(query_hash, query.strip(), response, page, page_size, total_count)
-
-        return response
-
     except Exception as e:
         logger.error(f"Search failed for query '{query}': {e}")
         return {"results": [], "total_count": 0, "error": str(e), "from_cache": False}
+    finally:
+        if conn:
+            conn.close()
+
+    filtered_results = [
+        {**r, "filename": filter_search_result(r.get("filename", ""))}
+        for r in results
+    ]
+
+    response = {
+        "results": filtered_results,
+        "total_count": total_count,
+        "page": page,
+        "page_size": page_size,
+        "from_cache": False,
+    }
+
+    # Cache the result
+    _cache_result(query_hash, query.strip(), response, page, page_size, total_count)
+
+    return response
 
 
 def _get_cached_result(query_hash: str) -> dict[str, Any] | None:
@@ -293,6 +302,7 @@ def _get_cached_result(query_hash: str) -> dict[str, Any] | None:
     if not DB_PATH:
         return None
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
@@ -307,30 +317,29 @@ def _get_cached_result(query_hash: str) -> dict[str, Any] | None:
         )
 
         row = cursor.fetchone()
-        conn.close()
-
-        if not row:
-            return None
-
-        created_at = datetime.fromisoformat(row[5])
-        if datetime.now() - created_at > timedelta(seconds=CACHE_EXPIRY_SECONDS):
-            # Cache expired, delete it
-            _delete_cache_entry(query_hash)
-            return None
-
-        import json
-
-        return {
-            "results": json.loads(row[1]),
-            "page": row[2],
-            "page_size": row[3],
-            "total_count": row[4],
-            "from_cache": True,
-        }
-
     except Exception as e:
         logger.error(f"Failed to retrieve cached result: {e}")
         return None
+    finally:
+        if conn:
+            conn.close()
+
+    if not row:
+        return None
+
+    created_at = datetime.fromisoformat(row[5])
+    if datetime.now() - created_at > timedelta(seconds=CACHE_EXPIRY_SECONDS):
+        # Cache expired, delete it
+        _delete_cache_entry(query_hash)
+        return None
+
+    return {
+        "results": json.loads(row[1]),
+        "page": row[2],
+        "page_size": row[3],
+        "total_count": row[4],
+        "from_cache": True,
+    }
 
 
 def _cache_result(
@@ -345,9 +354,8 @@ def _cache_result(
     if not DB_PATH:
         return
 
+    conn = None
     try:
-        import json
-
         conn = _connect_db()
         cursor = conn.cursor()
 
@@ -369,9 +377,11 @@ def _cache_result(
         )
 
         conn.commit()
-        conn.close()
     except Exception as e:
         logger.error(f"Failed to cache search result: {e}")
+    finally:
+        if conn:
+            conn.close()
 
 
 def _delete_cache_entry(query_hash: str):
@@ -379,14 +389,17 @@ def _delete_cache_entry(query_hash: str):
     if not DB_PATH:
         return
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
         cursor.execute("DELETE FROM search_cache WHERE query_hash = ?", (query_hash,))
         conn.commit()
-        conn.close()
     except Exception as e:
         logger.error(f"Failed to delete cache entry: {e}")
+    finally:
+        if conn:
+            conn.close()
 
 
 def clear_expired_cache():
@@ -394,6 +407,7 @@ def clear_expired_cache():
     if not DB_PATH:
         return
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
@@ -405,12 +419,14 @@ def clear_expired_cache():
 
         conn.commit()
         deleted = cursor.rowcount
-        conn.close()
 
         if deleted > 0:
             logger.info(f"Cleaned up {deleted} expired cache entries")
     except Exception as e:
         logger.error(f"Failed to clear expired cache: {e}")
+    finally:
+        if conn:
+            conn.close()
 
 
 def remove_document_from_index(document_id: str):
@@ -418,6 +434,7 @@ def remove_document_from_index(document_id: str):
     if not DB_PATH:
         return
 
+    conn = None
     try:
         conn = _connect_db()
         cursor = conn.cursor()
@@ -425,7 +442,9 @@ def remove_document_from_index(document_id: str):
             "DELETE FROM documents_fts WHERE document_id = ?", (document_id,)
         )
         conn.commit()
-        conn.close()
         logger.info(f"Document {document_id} removed from search index")
     except Exception as e:
         logger.error(f"Failed to remove document from index: {e}")
+    finally:
+        if conn:
+            conn.close()
