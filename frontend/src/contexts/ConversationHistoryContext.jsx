@@ -17,11 +17,14 @@ export const useConversationHistory = () => {
 export const ConversationHistoryProvider = ({ children }) => {
   const [conversations, setConversations] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(
+    () => typeof indexedDB !== 'undefined'
+  );
   const [error, setError] = useState(null);
 
-  // Load conversations on mount
+  // Load conversations on mount when IndexedDB is available
   useEffect(() => {
+    if (typeof indexedDB === 'undefined') return;
     loadConversations();
   }, []);
 

@@ -85,7 +85,7 @@ export default function LandingPage() {
         let errMessage = 'Upload failed';
         try {
           const errData = await response.json();
-          errMessage = errData.detail || errMessage;
+          errMessage = errData?.error?.message || errData?.detail || errMessage;
         } catch {
           try {
             const errText = await response.text();

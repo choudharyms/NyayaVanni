@@ -117,7 +117,11 @@ export default function DocumentGenerator() {
 
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => null);
-        throw new Error(errorPayload?.detail || 'Failed to generate document.');
+        throw new Error(
+          errorPayload?.error?.message ||
+            errorPayload?.detail ||
+            'Failed to generate document.'
+        );
       }
 
       const pdfBlob = await response.blob();

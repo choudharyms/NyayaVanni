@@ -17,6 +17,10 @@ class ConversationDB {
    * @returns {Promise<IDBDatabase>}
    */
   async init() {
+    if (typeof indexedDB === 'undefined') {
+      return null;
+    }
+
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -50,7 +54,7 @@ class ConversationDB {
       const store = tx.objectStore(STORE_NAME);
 
       const conversationData = {
-        id: `conv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: `conv_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
         title: conversation.title || 'Untitled Conversation',
         messages: conversation.messages || [],
         timestamp: conversation.timestamp || new Date().toISOString(),
@@ -69,7 +73,10 @@ class ConversationDB {
    * @returns {Promise<Array>}
    */
   async getAllConversations() {
-    if (!this.db) await this.init();
+    if (!this.db) {
+      const initialized = await this.init();
+      if (!initialized) return [];
+    }
 
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction(STORE_NAME, 'readonly');

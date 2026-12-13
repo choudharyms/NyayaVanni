@@ -461,6 +461,7 @@ export default function VersionDiff() {
       setResult(data);
     } catch (err) {
       const msg =
+        err.response?.data?.error?.message ||
         err.response?.data?.detail ||
         err.message ||
         MESSAGES.SOMETHING_WENT_WRONG;
