@@ -65,7 +65,7 @@ Uploaded documents are processed in memory for analysis. The FAISS vector index 
 
 Common reasons OCR may fail:
 
-- **Tesseract is not installed** — Install it and add it to your system PATH. See the [README](./README.md#-troubleshooting) for platform-specific instructions.
+- **Tesseract is not installed** — Install it and add it to your system PATH. See the [README](../README.md#-troubleshooting) for platform-specific instructions.
 - **Low-quality scan** — Very blurry or low-resolution images may not extract well. Try scanning at a higher DPI (300+ recommended).
 - **Corrupted file** — Re-export or re-scan the document and try again.
 - **Unsupported format** — Only PDF, PNG, JPG, and JPEG are supported.
@@ -97,7 +97,7 @@ Always consult a qualified legal professional for official legal decisions.
 
 **For bugs:** Open an issue on GitHub with a clear title, steps to reproduce, and expected vs actual behaviour.
 
-**For security vulnerabilities:** Do **not** open a public issue. Follow the responsible disclosure process described in [SECURITY.md](./SECURITY.md).
+**For security vulnerabilities:** Do **not** open a public issue. Follow the responsible disclosure process described in [SECURITY.md](../SECURITY.md).
 
 ---
 
@@ -109,17 +109,17 @@ Always consult a qualified legal professional for official legal decisions.
 
 ```bash
 git clone https://github.com/choudharyms/NyayaVanni.git
-cd NyayaVanni/backend
-python -m venv venv
+cd NyayaVanni
+python -m venv backend/venv
 
 # Windows
-venv\Scripts\activate
+backend\venv\Scripts\activate
 # Linux / macOS
-source venv/bin/activate
+source backend/venv/bin/activate
 
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 # Create backend/.env and add your GEMINI_API_KEY
-uvicorn main:app --reload
+uvicorn backend.main:app --reload
 ```
 
 Backend runs at `http://127.0.0.1:8000`
@@ -166,7 +166,7 @@ GEMINI_API_KEY=your_api_key_here
 5. Make your changes and test locally
 6. Push and open a Pull Request linking the issue with `Closes #issue-number`
 
-For the full workflow, see [CONTRIBUTING.md](./CONTRIBUTING.md).
+For the full workflow, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ---
 
@@ -194,6 +194,6 @@ Tests use `monkeypatch` to mock Gemini API calls — no real API key is needed t
 
 ---
 
-*For setup details see [DEVELOPMENT.md](./DEVELOPMENT.md) · For contribution workflow see [CONTRIBUTING.md](./CONTRIBUTING.md) · For security see [SECURITY.md](./SECURITY.md)*
+*For setup details see [DEVELOPMENT.md](./DEVELOPMENT.md) · For contribution workflow see [CONTRIBUTING.md](../CONTRIBUTING.md) · For security see [SECURITY.md](../SECURITY.md)*
 
-*Ask More Questions For Discussion.
+*Ask more questions in GitHub Discussions.*

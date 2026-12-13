@@ -21,11 +21,15 @@
    GEMINI_API_KEY=your_actual_api_key_here
    ```
 
-3. Verify the key is valid by starting the backend:
+3. Start the backend from the **repository root** so the `backend` package resolves cleanly:
+   ```bash
+   uvicorn backend.main:app --reload
+   ```
+   Or using the root entry point:
    ```bash
    python main.py
    ```
-   If the API key is missing or invalid, the backend will exit with a clear error message.
+   If the API key is missing or invalid, Gemini-powered endpoints will log a clear warning/error.
 
 ---
 

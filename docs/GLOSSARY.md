@@ -101,7 +101,7 @@ A modern Python web framework used to build NyayaVanni's backend API. It is fast
 ---
 
 ### Uvicorn
-An ASGI web server used to run the FastAPI application. When you run `uvicorn main:app --reload`, Uvicorn starts the NyayaVanni backend and automatically reloads it when you make code changes.
+An ASGI web server used to run the FastAPI application. When you run `uvicorn backend.main:app --reload`, Uvicorn starts the NyayaVanni backend and automatically reloads it when you make code changes.
 
 ---
 

@@ -12,9 +12,11 @@ NyayaVanni follows a full-stack architecture:
 
 - `backend/` → Python backend services and API logic
 - `frontend/` → React + Vite frontend application
+- `extension/` → Browser extension for Terms of Service analysis
+- `tests/` → Backend pytest test suite
 - `.env.example` → Environment variable reference
 - `CONTRIBUTING.md` → Contribution guidelines
-- `ARCHITECTURE.md` → System architecture and data flow
+- `docs/ARCHITECTURE.md` → System architecture and data flow
 
 Before contributing, it is recommended to explore the repository structure and understand how the frontend and backend interact.
 
@@ -117,43 +119,37 @@ git push origin docs/update-contributing-guide
 
 ## Backend Setup (Python)
 
-### 1. Navigate to the backend folder
+### 1. Create and activate a Python virtual environment (from repository root)
 
 ```bash
-cd backend
-```
-
-### 2. Create and activate a Python virtual environment
-
-```bash
-python -m venv venv
-source venv/bin/activate
+python -m venv backend/venv
+source backend/venv/bin/activate
 ```
 
 On Windows:
 
 ```bash
-.\venv\Scripts\activate
+.\backend\venv\Scripts\activate
 ```
 
-### 3. Install required dependencies
+### 2. Install required dependencies
 
 ```bash
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
 
-### 4. Configure environment variables
+### 3. Configure environment variables
 
 ```bash
-cp .env.example .env
+cp backend/.env.example backend/.env
 ```
 
 - Update `GEMINI_API_KEY` with your valid credential
 
-### 5. Run the backend server
+### 4. Run the backend server
 
 ```bash
-uvicorn main:app --reload
+uvicorn backend.main:app --reload
 ```
 
 Backend runs at: http://127.0.0.1:8000

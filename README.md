@@ -35,8 +35,9 @@
 - [🔒 Security & Disclaimer](#security--disclaimer)
 - [🗺️ Future Roadmap](#future-roadmap)
 - [🐛 Troubleshooting](#troubleshooting)
-- [❤️ Contributors](#contributors)
-- [📄 License](#license)
+- [❤️ Contributors](#-contributors)
+- [📚 Documentation](#-documentation)
+- [📄 License](#-license)
 
 ---
 
@@ -208,45 +209,46 @@ Extracts:
 ```text
 NyayaVanni/
 │
-├── .github/                        # GitHub configuration
-│   ├── ISSUE_TEMPLATE/             # Issue report templates
-│   └── workflows/                  # CI/CD GitHub Actions workflows
+├── .github/                        # GitHub templates & CI workflows
+│   ├── ISSUE_TEMPLATE/             # Bug report & feature request templates
+│   └── workflows/                  # GitHub Actions (backend & frontend CI)
 │
-├── backend/                        # FastAPI backend server
-│   ├── api/                        # API route definitions (routes.py)
-│   ├── data/                       # Static data and reference files
-│   ├── models/                     # Pydantic schemas (schemas.py, llm_schemas.py)
-│   ├── scripts/                    # Utility and manual test scripts
-│   ├── services/                   # Core business logic
-│   │   ├── document_classifier.py  # Legal document type classification
-│   │   ├── gemini_service.py       # Google Gemini AI integration
-│   │   ├── knowledge_graph_service.py  # Knowledge graph construction
-│   │   ├── legal_processor.py      # Legal document processing pipeline
-│   │   ├── ocr_service.py          # OCR text extraction
-│   │   ├── rag_service.py          # Retrieval-Augmented Generation
-│   │   └── storage_service.py      # File storage management
-│   ├── uploads/                    # Uploaded document storage (runtime)
-│   └── main.py                     # FastAPI application entry point
+├── backend/                        # FastAPI backend package
+│   ├── api/routes.py               # API route definitions (/api/*)
+│   ├── config/rate_limits.py       # Rate limit configuration
+│   ├── data/                       # Legal corpus & FAISS index files
+│   ├── middleware/                 # Rate limit, request ID, security, upload limit
+│   ├── models/                     # Pydantic request, response & LLM schemas
+│   ├── scripts/                    # Manual API smoke test script
+│   ├── services/                   # OCR, Gemini AI, RAG, search, encryption, audit
+│   ├── main.py                     # FastAPI application entry point
+│   └── requirements.txt            # Python dependencies
 │
-├── frontend/                       # React + Tailwind CSS frontend
-│   ├── public/                     # Static public assets
-│   └── src/                        # React source code
-│       ├── assets/                 # Images, icons, and static assets
+├── frontend/                       # React 19 + Vite + Tailwind CSS frontend
+│   ├── public/                     # Static public assets & service worker
+│   └── src/                        # React source code & Vitest unit tests
 │       ├── components/             # Reusable UI components
-│       ├── contexts/               # React context providers (global state)
+│       ├── contexts/               # React context providers (Theme, Language, History)
 │       ├── hooks/                  # Custom React hooks
-│       ├── pages/                  # Page-level components (routes)
-│       └── utils/                  # Helper utilities and API clients
+│       ├── pages/                  # Page-level route components
+│       └── utils/                  # Helper utilities (IndexedDB, layout, session)
 │
+├── extension/                      # Browser extension for ToS analysis
+├── docs/                           # Architecture, dev setup, testing & FAQ guides
 ├── designs/                        # UI/UX design files and mockups
 ├── screenshots/                    # Application screenshots for docs
-├── tests/                          # Backend integration tests
+├── tests/                          # Backend pytest integration & unit tests
 │
+├── main.py                         # Root uvicorn entry point (re-exports app)
+├── pytest.ini                      # Pytest configuration
+├── ruff.toml                       # Ruff linter configuration
+├── docker-compose.yml              # Local multi-container setup
+├── render.yaml                     # Render deployment configuration
+├── CHANGELOG.md
 ├── CODE_OF_CONDUCT.md
 ├── CONTRIBUTING.md
-├── LICENSE
 ├── SECURITY.md
-├── main.py                         # Top-level entry point
+├── LICENSE
 └── README.md
 ```
 
@@ -270,51 +272,41 @@ Before running the project install:
 ## 1️⃣ Clone Repository
 
 ```bash
-<-- Fix: Replaced placeholder repository URL with the actual project repository URL -->
-
-git clone https://github.com/<actual-owner>/NyayaVanni.git
+git clone https://github.com/choudharyms/NyayaVanni.git
 cd NyayaVanni
 ```
 
 ---
 
-## 2️⃣ Navigate to Backend
-
-```bash
-cd backend
-```
-
----
-
-## 3️⃣ Create Virtual Environment
+## 2️⃣ Create Virtual Environment (from Repository Root)
 
 ### Windows
 
 ```bash
-python -m venv venv
-venv\Scripts\activate
+python -m venv backend\venv
+backend\venv\Scripts\activate
 ```
 
 ### Linux/Mac
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv backend/venv
+source backend/venv/bin/activate
 ```
 
 ---
 
-## 4️⃣ Install Dependencies
+## 3️⃣ Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
 
 ---
 
-## 5️⃣ Configure Environment Variables
+## 4️⃣ Configure Environment Variables
 
-Create `.env`
+Copy `backend/.env.example` to `backend/.env` and set your `GEMINI_API_KEY`:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -322,10 +314,18 @@ GEMINI_API_KEY=your_gemini_api_key
 
 ---
 
-## 6️⃣ Run Backend Server
+## 5️⃣ Run Backend Server
+
+Run from the repository root so the `backend` package resolves cleanly:
 
 ```bash
-uvicorn main:app --reload
+uvicorn backend.main:app --reload
+```
+
+Or using the root entrypoint:
+
+```bash
+python main.py
 ```
 
 Backend runs at:
@@ -411,12 +411,12 @@ Open the preview URL shown in the terminal and manually verify the touched UI fl
 ## 5️⃣ Run UI tests
 
 ```bash
-npm run test
+npm test -- --run
 ```
 
 ## Current UI test status
 
-The frontend uses Vitest and React Testing Library for unit testing. You can run the test suite using the `npm run test` command. New components should include basic unit tests to ensure UI regressions are caught early.
+The frontend uses Vitest and React Testing Library for unit testing. You can run the test suite once with `npm test -- --run` (or in watch mode with `npm test`). New components should include unit tests under `frontend/src/`.
 
 ---
 
@@ -442,10 +442,19 @@ VITE_API_URL=http://127.0.0.1:8000
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/upload` | Upload legal document |
-| POST | `/api/analyze/{id}` | Analyze uploaded document |
-| POST | `/api/chat` | Chat with uploaded document |
-| GET | `/health` | Health check |
+| GET | `/` | Health check |
+| GET | `/api/session` | Create or reuse active session cookie/token |
+| POST | `/api/upload` | Upload legal document (`PDF`, `PNG`, `JPG`, `JPEG`, `DOCX`) |
+| POST | `/api/analyze/{document_id}` | Analyze uploaded document |
+| POST | `/api/analyze-text` | Analyze raw text directly (used by browser extension) |
+| POST | `/api/chat/{document_id}` | Stream chat responses with document context |
+| POST | `/api/chat/general` | General Indian legal Q&A chat |
+| GET | `/api/chat/stream` | Stream chat responses via Server-Sent Events (SSE) |
+| POST | `/api/diff-analysis` | Compare two document versions for legal risk diffs |
+| POST | `/api/generate-document` | Generate a downloadable NDA PDF |
+| GET | `/api/search` | Full-text search across session documents |
+| DELETE | `/api/documents/{document_id}` | Delete a document and its cached analysis |
+| POST | `/api/contact` | Submit contact form inquiry |
 
 ---
 
@@ -593,18 +602,18 @@ GEMINI_API_KEY=your_api_key
 
 ## ❌ Uvicorn Not Recognized
 
-Activate virtual environment first.
+Activate virtual environment first from the repository root.
 
 ### Windows
 
 ```bash
-venv\Scripts\activate
+backend\venv\Scripts\activate
 ```
 
 Then run:
 
 ```bash
-uvicorn main:app --reload
+uvicorn backend.main:app --reload
 ```
 
 ---
@@ -661,7 +670,7 @@ Proudly contributing to:
 
 ---
 
-# 👨‍💻 Contributors
+# ❤️ Contributors
 Heartiest thanks to all the brilliant minds helping shape NyayaVanni!  Open source is all about collaboration, and this project wouldn't be where it is today without your invaluable contributions.
 
 Big or small, your pull requests, issue reports, and feedback make a world of difference. Thank you for being a part of this journey! 💖
@@ -673,6 +682,19 @@ A huge thank you to everyone who has contributed to NyayaVanni! ❤️
 </a>
 
 
+
+---
+
+# 📚 Documentation
+
+Additional guides are organized in [`docs/`](./docs):
+
+- [Architecture Overview](./docs/ARCHITECTURE.md)
+- [Development Guide](./docs/DEVELOPMENT.md)
+- [Testing Guide](./docs/TESTING.md)
+- [Document Encryption Setup](./docs/ENCRYPTION_SETUP.md)
+- [FAQ](./docs/FAQ.md)
+- [Glossary](./docs/GLOSSARY.md)
 
 ---
 
@@ -698,29 +720,4 @@ If you found this project useful:
 <p align="center">
   Built with ❤️ using FastAPI, React, Gemini AI, and OCR Intelligence
 </p>
-
-## Troubleshooting
-
-### Installation fails
-- Ensure you are using the supported Node.js version.
-- Run `npm install` or `npm ci`.
-- Delete `node_modules` and reinstall dependencies if necessary.
-
-### Environment variables not loading
-- Verify that a `.env` file exists.
-- Ensure all required variables are defined.
-- Restart the development server after making changes.
-
-## FAQ
-
-### How do I start the project?
-Run:
-
-```bash
-npm install
-npm run dev
-```
-
-### How do I report a bug?
-Please open a GitHub issue with reproduction steps and relevant logs.
 

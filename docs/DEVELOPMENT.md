@@ -60,33 +60,27 @@ NyayaVanni uses Google's Gemini models for all AI features. Get a free API key f
 
 ## 2. Local Setup — Backend
 
-### Step 1 — Navigate to the backend directory
+### Step 1 — Create and activate a Python virtual environment (from repository root)
 
 ```bash
-cd backend
-```
-
-### Step 2 — Create and activate a Python virtual environment
-
-```bash
-python -m venv venv
+python -m venv backend/venv
 
 # Linux / macOS
-source venv/bin/activate
+source backend/venv/bin/activate
 
 # Windows (Command Prompt)
-venv\Scripts\activate
+backend\venv\Scripts\activate
 
 # Windows (PowerShell)
-.\venv\Scripts\Activate.ps1
+.\backend\venv\Scripts\Activate.ps1
 ```
 
 Your terminal prompt should show `(venv)` once activated.
 
-### Step 3 — Install dependencies
+### Step 2 — Install dependencies
 
 ```bash
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
 
 The backend depends on the following packages (defined in `requirements.txt`):
@@ -115,10 +109,10 @@ The backend depends on the following packages (defined in `requirements.txt`):
 > sudo apt-get install libjpeg-dev zlib1g-dev
 > ```
 
-### Step 4 — Configure environment variables
+### Step 3 — Configure environment variables
 
 ```bash
-cp .env.example .env
+cp backend/.env.example backend/.env
 ```
 
 Open `backend/.env` and fill in the required values:
@@ -130,13 +124,16 @@ FRONTEND_URL=http://localhost:5173
 
 `FRONTEND_URL` is used by the CORS middleware to allow requests from the React dev server. If you change the Vite port, update this value to match.
 
-### Step 5 — Start the development server
+### Step 4 — Start the development server
+
+Run from the **repository root** so the `backend` package resolves cleanly:
 
 ```bash
-uvicorn main:app --reload
+uvicorn backend.main:app --reload
 ```
 
-Or run directly:
+Or run via the root entry point:
+
 ```bash
 python main.py
 ```
@@ -211,6 +208,7 @@ Available npm scripts:
 | `npm run build` | `vite build` | Production build to `dist/` |
 | `npm run preview` | `vite preview` | Preview the production build locally |
 | `npm run lint` | `eslint .` | Run ESLint across all source files |
+| `npm test -- --run` | `vitest --run` | Run Vitest frontend unit tests |
 
 ---
 
@@ -276,8 +274,12 @@ NyayaVanni is a full-stack AI-powered legal document assistant. Here is how the 
 NyayaVanni/
 │
 ├── backend/                    # FastAPI server and AI logic
-│   ├── api/
-│   │   └── routes.py           # All /api route definitions (api_router)
+│   ├── api/routes.py           # All /api route definitions (api_router)
+│   ├── config/rate_limits.py   # SlowAPI rate limits
+│   ├── data/                   # Legal corpus & FAISS index
+│   ├── middleware/             # Security, request ID, upload limit, rate limit
+│   ├── models/                 # Pydantic schemas
+│   ├── services/               # OCR, Gemini AI, RAG, search, encryption, audit
 │   ├── main.py                 # App entry point; middleware + router registration
 │   ├── requirements.txt        # Python dependencies
 │   ├── .env.example            # Backend environment variable template
@@ -286,13 +288,11 @@ NyayaVanni/
 ├── frontend/                   # React application
 │   ├── public/                 # Static assets served as-is
 │   ├── src/
-│   │   ├── assets/             # Images, fonts, and static resources
 │   │   ├── components/         # Reusable UI components
 │   │   ├── contexts/           # React Context providers (global state)
 │   │   ├── hooks/              # Custom React hooks
 │   │   ├── pages/              # Top-level page components (one per route)
 │   │   ├── utils/              # Helper functions and utilities
-│   │   ├── App.css             # Global app styles
 │   │   ├── App.jsx             # Root component; route definitions
 │   │   ├── index.css           # Base/reset CSS (Tailwind directives)
 │   │   └── main.jsx            # React entry point; mounts <App />
@@ -304,14 +304,20 @@ NyayaVanni/
 │   ├── .env.example            # Frontend environment variable template
 │   └── .env                    # Your local config (git-ignored)
 │
+├── extension/                  # Browser extension for Terms of Service analysis
+├── docs/                       # Documentation guides (architecture, testing, FAQ, etc.)
 ├── designs/                    # UI/UX mockups and design assets
+├── screenshots/                # Application screenshots
+├── tests/                      # Backend pytest integration & unit tests
 │
 ├── .github/
-│   └── ISSUE_TEMPLATE/         # GitHub issue templates
+│   ├── ISSUE_TEMPLATE/         # GitHub issue templates
+│   └── workflows/              # CI workflow (ci.yml)
 │
-├── main.py                     # Root-level entry (references backend)
+├── main.py                     # Root-level entry (re-exports backend.main.app)
+├── pytest.ini                  # Pytest configuration
+├── ruff.toml                   # Ruff linter configuration
 ├── CONTRIBUTING.md             # Contribution workflow guidelines
-├── DEVELOPMENT.md              # This file
 ├── LICENSE                     # MIT licence
 └── README.md                   # Project overview and quick start
 ```
@@ -365,7 +371,7 @@ with HTTP status `413`.
 ## 7. Common Debugging Tips & Known Issues
 
 ### Backend won't start — `ModuleNotFoundError`
-The virtual environment is not activated. Your prompt must show `(venv)`. Re-run the activation command from [Step 2](#step-2--create-and-activate-a-python-virtual-environment), then retry `uvicorn main:app --reload`.
+Ensure your virtual environment is activated and that you run the server from the **repository root** (`uvicorn backend.main:app --reload` or `python main.py`) rather than inside `backend/`.
 
 ### `GEMINI_API_KEY` errors / `401 Unauthorized` from Gemini
 - Confirm `backend/.env` exists (not the project root `.env`).
@@ -452,23 +458,10 @@ Run these before pushing your branch. Pull requests with lint errors may be aske
 
 ### Backend — Python
 
-**Format with Black:**
+**Lint with Ruff** (configured via root `ruff.toml`):
 ```bash
-cd backend
-pip install black
-black .
-```
-
-**Lint with Flake8:**
-```bash
-pip install flake8
-flake8 .
-```
-
-**Type-check with mypy (optional but recommended):**
-```bash
-pip install mypy
-mypy .
+pip install ruff
+ruff check backend/ tests/
 ```
 
 ### Frontend — JavaScript / React
@@ -488,5 +481,5 @@ npx prettier --write "src/**/*.{js,jsx,css}"
 
 ---
 
-For the full contribution workflow (branching, PRs, commit conventions), see [CONTRIBUTING.md](./CONTRIBUTING.md).
-For a general project overview and quick-start, see [README.md](./README.md).
+For the full contribution workflow (branching, PRs, commit conventions), see [CONTRIBUTING.md](../CONTRIBUTING.md).
+For a general project overview and quick-start, see [README.md](../README.md).
